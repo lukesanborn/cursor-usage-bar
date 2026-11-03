@@ -19,7 +19,7 @@ cat > "$WORK/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-SOURCES=$(ls Sources/CursorUsageBar/*.swift | grep -v CursorUsageBarApp.swift)
+SOURCES=$(find Sources/CursorUsageBar -name '*.swift' ! -name CursorUsageBarApp.swift)
 swiftc -O -parse-as-library -o "$WORK/snapshot" Tools/Snapshot/main.swift $SOURCES -lsqlite3 \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$WORK/Info.plist"
 "$WORK/snapshot" "$OUT"

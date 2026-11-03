@@ -18,6 +18,9 @@ jobs:
         with:
           fetch-depth: 0  # tags, so non-tag builds get a real version from git describe
 
+      - name: Run tests
+        run: swift test
+
       - name: Build DMG
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi

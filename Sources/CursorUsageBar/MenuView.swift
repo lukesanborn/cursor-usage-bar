@@ -78,7 +78,7 @@ struct UsageMenuView: View {
             if store.isLoading {
                 ProgressView().controlSize(.small)
             } else {
-                iconButton("arrow.clockwise", help: "Refresh now") { store.refresh() }
+                iconButton("arrow.clockwise", help: "Refresh now") { store.refresh(userInitiated: true) }
             }
             iconButton("gearshape", help: "Settings") { setShowingSettings(true) }
         }

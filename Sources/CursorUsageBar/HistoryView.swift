@@ -30,9 +30,11 @@ final class HistoryModel: ObservableObject {
         Task {
             defer { isLoading = false }
             do {
-                let creds = try CursorAuth.loadCredentials()
-                async let daily = UsageAPI.fetchDailyUsage(credentials: creds, days: Self.days)
-                async let snap = UsageAPI.fetchSummary(credentials: creds)
+                // Opening the history window is a user action, so a Keychain prompt is acceptable.
+                KeychainPromptGate.userRequestedRetry()
+                let session = try CursorAuth.loadSession(allowKeychainPrompt: true)
+                async let daily = UsageAPI.fetchDailyUsage(session: session, days: Self.days)
+                async let snap = UsageAPI.fetchSummary(session: session)
                 days = try await daily
                 if let s = try? await snap { summary = s }
                 loadedAt = Date()

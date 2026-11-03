@@ -51,3 +51,12 @@ The main-line **Cursor Usage Bar** app may be installed and running on this mach
 
 - Test builds launched with `./build.sh --run` use stub data, so they're safe to launch for UI checks: no Keychain prompt and no network. Live data reads Cursor's encrypted token via the "Cursor Safe Storage" Keychain key, and each new build triggers a Keychain prompt. For live-data logic, prefer headless checks: compile the relevant sources with a small `swiftc` driver in a scratch dir.
 - Never print or log the Cursor access token or the Keychain key.
+- Headless `swiftc` drivers must compile every source except `CursorUsageBarApp.swift`, including the `Auth/` subfolder: `find Sources/CursorUsageBar -name '*.swift' ! -name CursorUsageBarApp.swift`.
+
+## Auth layer (`Sources/CursorUsageBar/Auth/`)
+
+- Modelled on CodexBar's Cursor provider (steipete/CodexBar, `Sources/CodexBarCore/Providers/Cursor/CursorAppAuth.swift`, `ChromiumSafeStorage.swift`, `ProviderHTTPClient.swift`). Treat that as the reference when changing auth.
+- `CursorAppAuthStore` reads the token read-only from SQLite. `ChromiumSafeStorage` decrypts `cursor-safe-storage:v1:` tokens using the Keychain item "Cursor Safe Storage" (pinned accounts "Cursor Key" / "Cursor"). `CursorSession` validates the JWT (`sub`, `exp`, user-ID allowlist) and builds the cookie. `CursorHTTPClient` is the only client allowed to send that cookie.
+- Identity comes only from the JWT. Don't reintroduce fallbacks to other `cursorAuth/*` keys.
+- Background refreshes must not re-prompt for Keychain access after a denial (`KeychainPromptGate`). Only user actions (↻, opening history, switching data source) may.
+- Run `swift test` after any auth change. CI runs it too.

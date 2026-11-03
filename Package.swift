@@ -8,6 +8,10 @@ let package = Package(
         .executableTarget(
             name: "CursorUsageBar",
             linkerSettings: [.linkedLibrary("sqlite3")]
-        )
+        ),
+        .testTarget(
+            name: "CursorUsageBarTests",
+            dependencies: ["CursorUsageBar"]
+        ),
     ]
 )

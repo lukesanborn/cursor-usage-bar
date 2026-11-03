@@ -71,7 +71,13 @@ The menu bar rounds numbers up to keep the text short. The dropdown shows exact 
 - **Token:** read-only from Cursor's local state DB
   (`~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`, key `cursorAuth/accessToken`).
   It's re-read on every refresh, so it picks up the new token whenever Cursor rotates it. The token is never stored and is only sent to cursor.com.
-  Since Cursor 3.27, the token is encrypted at rest (`cursor-safe-storage:v1:` prefix, Electron `safeStorage`). The app decrypts it with the key in your Keychain under **Cursor Safe Storage**. The first time, macOS asks to allow this: enter your password and click **Always Allow**. Because the app isn't Developer ID–signed, macOS asks again after each update.
+  Since Cursor 3.27, the token is encrypted at rest (`cursor-safe-storage:v1:` prefix, Electron `safeStorage`). The app decrypts it with the key in your Keychain under **Cursor Safe Storage**. The first time, macOS asks to allow this: enter your password and click **Always Allow**. Because the app isn't Developer ID–signed, macOS asks again after each update. If you click Deny, background refreshes stop asking until you click ↻.
+- **Auth layer** (`Sources/CursorUsageBar/Auth/`), modelled on [CodexBar](https://github.com/steipete/CodexBar)'s Cursor provider:
+  - The decrypted token must be a JWT with a `sub` and an `exp`. The user ID (after the last `|` in `sub`) may only contain `A–Z a–z 0–9 . _ -`, so it can't inject into the Cookie header. Tokens expiring within 60 seconds are treated as expired. Identity comes only from the token.
+  - Ciphertext must be `v10` plus whole AES blocks. An unknown `cursor-safe-storage` version is never treated as plaintext.
+  - Keychain reads try a no-UI query first, and only prompt when needed.
+  - Requests go through a dedicated ephemeral `URLSession`: no cookie jar, cache, or credential storage, and redirects only to the same HTTPS origin, so the session cookie can't leak to another host.
+  - `swift test` covers all of the above.
 - **API:** `GET https://cursor.com/api/usage-summary` with the `WorkosCursorSessionToken` cookie. It returns the billing cycle start and end plus used and limit amounts in cents.
 - **Daily average and projection:** calculated per hour, so they don't jump at midnight. With `h` = whole hours elapsed in the billing period (the current hour counts), the app divides by effective hours `H`. For the first 12 hours, `H = 6 + h²/24`, a parabola that keeps a few dollars of early spend from turning into a huge per-day figure. From hour 12 on, `H = h`. The daily average is `spent × 24 / H`, and projected spend is `spent × total period hours / H`.
 - **Daily spend:** `POST https://cursor.com/api/dashboard/get-filtered-usage-events` returns individual usage events. The app sums `chargedCents` by local calendar day, which matches the `usage-summary` total.

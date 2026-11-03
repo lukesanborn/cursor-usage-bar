@@ -122,14 +122,28 @@ struct UsageSnapshot {
     }
 }
 
-enum UsageAPIError: LocalizedError {
+enum UsageAPIError: LocalizedError, Equatable {
     case http(Int)
-    case unauthorized
+    /// 401: cursor.com didn't accept the session.
+    case notLoggedIn
+    /// 403: the session is valid but not allowed this data (e.g. a team role without access).
+    case forbidden
 
     var errorDescription: String? {
         switch self {
         case .http(let code): return "Cursor API returned HTTP \(code)."
-        case .unauthorized: return "Cursor session expired. Open Cursor to refresh your login."
+        case .notLoggedIn: return "Cursor didn't accept your session. Open Cursor and sign in again."
+        case .forbidden: return "Your Cursor account doesn't have access to this usage data."
+        }
+    }
+
+    static func validate(_ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse else { throw UsageAPIError.http(0) }
+        switch http.statusCode {
+        case 200..<300: return
+        case 401: throw UsageAPIError.notLoggedIn
+        case 403: throw UsageAPIError.forbidden
+        default: throw UsageAPIError.http(http.statusCode)
         }
     }
 }
@@ -157,21 +171,21 @@ struct DailyUsage: Identifiable {
 }
 
 enum UsageAPI {
-    static func fetchSummary(credentials: CursorCredentials) async throws -> UsageSnapshot {
+    static func fetchSummary(session: CursorSession) async throws -> UsageSnapshot {
         var req = URLRequest(url: URL(string: "https://cursor.com/api/usage-summary")!)
-        req.setValue(credentials.sessionCookie, forHTTPHeaderField: "Cookie")
+        req.setValue(session.cookieHeader, forHTTPHeaderField: "Cookie")
         let data = try await perform(req)
         return UsageSnapshot(summary: try JSONDecoder().decode(UsageSummary.self, from: data))
     }
 
     /// All usage events in [start, end], following pagination.
-    static func fetchEvents(credentials: CursorCredentials, from start: Date, to end: Date) async throws -> [UsageEvent] {
+    static func fetchEvents(session: CursorSession, from start: Date, to end: Date) async throws -> [UsageEvent] {
         let pageSize = 500
         var events: [UsageEvent] = []
         for page in 1...100 {
             var req = URLRequest(url: URL(string: "https://cursor.com/api/dashboard/get-filtered-usage-events")!)
             req.httpMethod = "POST"
-            req.setValue(credentials.sessionCookie, forHTTPHeaderField: "Cookie")
+            req.setValue(session.cookieHeader, forHTTPHeaderField: "Cookie")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue("https://cursor.com", forHTTPHeaderField: "Origin")
             req.httpBody = try JSONSerialization.data(withJSONObject: [
@@ -190,11 +204,11 @@ enum UsageAPI {
     }
 
     /// Spend per local calendar day for the `days` days ending today (zero-filled).
-    static func fetchDailyUsage(credentials: CursorCredentials, days: Int) async throws -> [DailyUsage] {
+    static func fetchDailyUsage(session: CursorSession, days: Int) async throws -> [DailyUsage] {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         let start = cal.date(byAdding: .day, value: -(days - 1), to: today)!
-        let events = try await fetchEvents(credentials: credentials, from: start, to: Date())
+        let events = try await fetchEvents(session: session, from: start, to: Date())
 
         var totals: [Date: Double] = [:]
         for e in events {
@@ -211,11 +225,8 @@ enum UsageAPI {
         var req = request
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.timeoutInterval = 20
-        let (data, response) = try await URLSession.shared.data(for: req)
-        if let http = response as? HTTPURLResponse {
-            if http.statusCode == 401 || http.statusCode == 403 { throw UsageAPIError.unauthorized }
-            guard (200..<300).contains(http.statusCode) else { throw UsageAPIError.http(http.statusCode) }
-        }
+        let (data, response) = try await CursorHTTPClient.session.data(for: req)
+        try UsageAPIError.validate(response)
         return data
     }
 }

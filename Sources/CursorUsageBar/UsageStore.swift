@@ -72,7 +72,7 @@ final class UsageStore: ObservableObject {
         DataSource.shared.onChange = { [weak self] in
             self?.snapshot = nil
             self?.todayDollars = nil
-            self?.refresh()
+            self?.refresh(userInitiated: true)
         }
         DataSource.shared.installTestMenu()
 
@@ -83,8 +83,11 @@ final class UsageStore: ObservableObject {
 
     // MARK: - Fetching
 
-    func refresh() {
+    /// `userInitiated`: the user clicked ↻ or switched data source. That may show the Keychain
+    /// prompt again even after an earlier Deny; background refreshes won't.
+    func refresh(userInitiated: Bool = false) {
         guard !isLoading else { return }
+        if userInitiated { KeychainPromptGate.userRequestedRetry() }
         if !DataSource.shared.useLiveData {
             snapshot = StubData.snapshot()
             todayDollars = StubData.today()
@@ -95,9 +98,9 @@ final class UsageStore: ObservableObject {
         Task {
             defer { isLoading = false }
             do {
-                let creds = try CursorAuth.loadCredentials()
-                async let summary = UsageAPI.fetchSummary(credentials: creds)
-                async let today = UsageAPI.fetchDailyUsage(credentials: creds, days: 1)
+                let session = try CursorAuth.loadSession(allowKeychainPrompt: KeychainPromptGate.mayPrompt)
+                async let summary = UsageAPI.fetchSummary(session: session)
+                async let today = UsageAPI.fetchDailyUsage(session: session, days: 1)
                 snapshot = try await summary
                 if let t = (try? await today)?.first?.dollars { todayDollars = t }
                 errorMessage = nil
