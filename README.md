@@ -73,6 +73,7 @@ The menu bar rounds numbers up to keep the text short. The dropdown shows exact 
   It's re-read on every refresh, so it picks up the new token whenever Cursor rotates it. The token is never stored and is only sent to cursor.com.
   Since Cursor 3.27, the token is encrypted at rest (`cursor-safe-storage:v1:` prefix, Electron `safeStorage`). The app decrypts it with the key in your Keychain under **Cursor Safe Storage**. The first time, macOS asks to allow this: enter your password and click **Always Allow**. Because the app isn't Developer ID–signed, macOS asks again after each update.
 - **API:** `GET https://cursor.com/api/usage-summary` with the `WorkosCursorSessionToken` cookie. It returns the billing cycle start and end plus used and limit amounts in cents.
+- **Daily average and projection:** calculated per hour, so they don't jump at midnight. With `h` = whole hours elapsed in the billing period (the current hour counts), the app divides by effective hours `H`. For the first 12 hours, `H = 6 + h²/24`, a parabola that keeps a few dollars of early spend from turning into a huge per-day figure. From hour 12 on, `H = h`. The daily average is `spent × 24 / H`, and projected spend is `spent × total period hours / H`.
 - **Daily spend:** `POST https://cursor.com/api/dashboard/get-filtered-usage-events` returns individual usage events. The app sums `chargedCents` by local calendar day, which matches the `usage-summary` total.
 
 Note: these are undocumented endpoints used by Cursor's dashboard, so they may change without notice.

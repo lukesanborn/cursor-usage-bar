@@ -48,18 +48,48 @@ struct UsageSnapshot {
         return secs > 0 ? Int((secs / 86_400).rounded(.up)) : 0
     }
 
-    /// Spend so far divided by the days elapsed in the billing period (today counts as a day).
-    var periodDailyAverage: Double? {
+    /// Hours elapsed in the billing period so far. The current hour counts as a whole hour,
+    /// so the average changes by 1/n each hour instead of jumping at midnight. At least 1,
+    /// and never more than the period's length.
+    var periodElapsedHours: Double? {
         guard let start = periodStart else { return nil }
-        var elapsed = max(1, (fetchedAt.timeIntervalSince(start) / 86_400).rounded(.up))
-        if let end = periodEnd { elapsed = min(elapsed, max(1, (end.timeIntervalSince(start) / 86_400).rounded())) }
-        return usedDollars / elapsed
+        var hours = max(1, (fetchedAt.timeIntervalSince(start) / 3_600).rounded(.up))
+        if let total = periodTotalHours { hours = min(hours, total) }
+        return hours
     }
 
-    /// Spend by the end of the billing period if the current daily average holds.
+    /// Length of the billing period in hours.
+    var periodTotalHours: Double? {
+        guard let start = periodStart, let end = periodEnd else { return nil }
+        return max(1, (end.timeIntervalSince(start) / 3_600).rounded())
+    }
+
+    /// Hours the average divides by. Hourly (`h`) after the first 12 hours; before that, a parabola
+    /// `6 + h²/24` that starts at 6 with a flat slope and meets `h` at 12 with the same value and slope.
+    /// It's always ≥ `h` (the difference is `(h − 12)²/24`), so the first hours of a period don't
+    /// extrapolate a few dollars into huge per-day figures.
+    var periodEffectiveHours: Double? {
+        guard let h = periodElapsedHours else { return nil }
+        return Self.smoothedHours(h)
+    }
+
+    static let smoothingHours: Double = 12
+
+    static func smoothedHours(_ h: Double) -> Double {
+        let n = smoothingHours
+        return h >= n ? h : n / 2 + h * h / (2 * n)
+    }
+
+    /// Average spend per 24 hours so far this period, e.g. $60 after 48 hours → $30, after 49 → $29.39.
+    var periodDailyAverage: Double? {
+        guard let hours = periodEffectiveHours else { return nil }
+        return usedDollars * 24 / hours
+    }
+
+    /// Spend by the end of the billing period if the current (smoothed) hourly rate holds.
     var projectedDollars: Double? {
-        guard let avg = periodDailyAverage, let start = periodStart, let end = periodEnd else { return nil }
-        return avg * max(1, (end.timeIntervalSince(start) / 86_400).rounded())
+        guard let elapsed = periodEffectiveHours, let total = periodTotalHours else { return nil }
+        return usedDollars * total / elapsed
     }
 
     init(summary s: UsageSummary, fetchedAt: Date = Date()) {
