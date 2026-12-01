@@ -101,8 +101,13 @@ final class UsageStore: ObservableObject {
                 let session = try CursorAuth.loadSession(allowKeychainPrompt: KeychainPromptGate.mayPrompt)
                 let summary = try await UsageAPI.fetchSummary(session: session)
                 snapshot = summary
-                let today = try? await UsageAPI.fetchDailyUsage(session: session, days: 1, notBefore: summary.periodStart)
-                if let t = today?.first?.dollars { todayDollars = t }
+                // Usage events can lag the summary, so on the day a period starts, Today is the period total.
+                if let start = summary.periodStart, start >= Calendar.current.startOfDay(for: Date()) {
+                    todayDollars = summary.usedDollars
+                } else {
+                    let today = try? await UsageAPI.fetchDailyUsage(session: session, days: 1, notBefore: summary.periodStart)
+                    if let t = today?.first?.dollars { todayDollars = t }
+                }
                 errorMessage = nil
             } catch {
                 errorMessage = error.localizedDescription
