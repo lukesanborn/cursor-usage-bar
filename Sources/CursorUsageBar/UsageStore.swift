@@ -28,6 +28,11 @@ final class UsageStore: ObservableObject {
         didSet { UserDefaults.standard.set(showPercentageInMenuBar, forKey: Keys.showPercentage) }
     }
 
+    /// Projected counts only business days: no weekends or Ontario statutory holidays.
+    @Published var projectBusinessDaysOnly: Bool {
+        didSet { UserDefaults.standard.set(projectBusinessDaysOnly, forKey: Keys.projectBusinessDaysOnly) }
+    }
+
     /// User-defined limit per billing period, used only when the plan has no limit of its own.
     @Published var customLimitDollars: Double? {
         didSet {
@@ -51,6 +56,7 @@ final class UsageStore: ObservableObject {
         static let showLeftSuffix = "showLeftSuffix"
         static let showPercentage = "showPercentageInMenuBar"
         static let customLimit = "customLimitDollars"
+        static let projectBusinessDaysOnly = "projectBusinessDaysOnly"
     }
 
     init() {
@@ -60,6 +66,7 @@ final class UsageStore: ObservableObject {
         showDaysLeftInMenuBar = defaults.object(forKey: Keys.showDaysLeft) as? Bool ?? true
         showLeftSuffix = defaults.bool(forKey: Keys.showLeftSuffix)
         showPercentageInMenuBar = defaults.bool(forKey: Keys.showPercentage)
+        projectBusinessDaysOnly = defaults.bool(forKey: Keys.projectBusinessDaysOnly)
         customLimitDollars = (defaults.object(forKey: Keys.customLimit) as? Double).flatMap { $0 > 0 ? $0 : nil }
         refreshLaunchAtLoginState()
 
@@ -180,6 +187,10 @@ final class UsageStore: ObservableObject {
     var fraction: Double? {
         guard let s = snapshot, let limit = effectiveLimitDollars, limit > 0 else { return nil }
         return s.usedDollars / limit
+    }
+
+    var projectedDollars: Double? {
+        projectBusinessDaysOnly ? snapshot?.businessDaysProjectedDollars : snapshot?.projectedDollars
     }
 
     // MARK: - Formatting

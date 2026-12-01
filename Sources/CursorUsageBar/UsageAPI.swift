@@ -92,6 +92,26 @@ struct UsageSnapshot {
         return usedDollars * total / elapsed
     }
 
+    /// Business-day hours (see `BusinessDays`) elapsed so far, counted like `periodElapsedHours`.
+    var periodElapsedBusinessHours: Double? {
+        guard let start = periodStart else { return nil }
+        var hours = max(1, BusinessDays.hours(from: start, to: fetchedAt).rounded(.up))
+        if let total = periodTotalBusinessHours { hours = min(hours, total) }
+        return hours
+    }
+
+    var periodTotalBusinessHours: Double? {
+        guard let start = periodStart, let end = periodEnd else { return nil }
+        return max(1, BusinessDays.hours(from: start, to: end).rounded())
+    }
+
+    /// Like `projectedDollars`, but weekends and holidays don't count: the rate is per elapsed
+    /// business hour (smoothed the same way), and the period's length is its business hours.
+    var businessDaysProjectedDollars: Double? {
+        guard let elapsed = periodElapsedBusinessHours, let total = periodTotalBusinessHours else { return nil }
+        return usedDollars * total / Self.smoothedHours(elapsed)
+    }
+
     init(summary s: UsageSummary, fetchedAt: Date = Date()) {
         let main = s.individualUsage?.overall ?? s.individualUsage?.plan
         usedDollars = (main?.used ?? 0) / 100
