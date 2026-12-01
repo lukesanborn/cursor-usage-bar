@@ -204,11 +204,12 @@ enum UsageAPI {
     }
 
     /// Spend per local calendar day for the `days` days ending today (zero-filled).
-    static func fetchDailyUsage(session: CursorSession, days: Int) async throws -> [DailyUsage] {
+    /// Usage before `notBefore` (e.g. the billing period start) isn't counted.
+    static func fetchDailyUsage(session: CursorSession, days: Int, notBefore: Date? = nil) async throws -> [DailyUsage] {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         let start = cal.date(byAdding: .day, value: -(days - 1), to: today)!
-        let events = try await fetchEvents(session: session, from: start, to: Date())
+        let events = try await fetchEvents(session: session, from: max(start, notBefore ?? start), to: Date())
 
         var totals: [Date: Double] = [:]
         for e in events {

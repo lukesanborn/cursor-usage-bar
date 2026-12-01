@@ -99,10 +99,10 @@ final class UsageStore: ObservableObject {
             defer { isLoading = false }
             do {
                 let session = try CursorAuth.loadSession(allowKeychainPrompt: KeychainPromptGate.mayPrompt)
-                async let summary = UsageAPI.fetchSummary(session: session)
-                async let today = UsageAPI.fetchDailyUsage(session: session, days: 1)
-                snapshot = try await summary
-                if let t = (try? await today)?.first?.dollars { todayDollars = t }
+                let summary = try await UsageAPI.fetchSummary(session: session)
+                snapshot = summary
+                let today = try? await UsageAPI.fetchDailyUsage(session: session, days: 1, notBefore: summary.periodStart)
+                if let t = today?.first?.dollars { todayDollars = t }
                 errorMessage = nil
             } catch {
                 errorMessage = error.localizedDescription
