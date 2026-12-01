@@ -52,6 +52,7 @@ final class HistoryWindowController {
 
     private let model = HistoryModel()
     private var window: NSWindow?
+    private var hiddenForScreenSharing = false
 
     func reloadIfOpen() {
         guard window?.isVisible == true else { return }
@@ -59,7 +60,19 @@ final class HistoryWindowController {
         model.load()
     }
 
+    func setHiddenForScreenSharing(_ hidden: Bool) {
+        if hidden {
+            guard window?.isVisible == true else { return }
+            hiddenForScreenSharing = true
+            window?.orderOut(nil)
+        } else if hiddenForScreenSharing {
+            hiddenForScreenSharing = false
+            window?.orderFront(nil)
+        }
+    }
+
     func show() {
+        hiddenForScreenSharing = false
         if window == nil {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),

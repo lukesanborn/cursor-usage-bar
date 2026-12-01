@@ -36,6 +36,16 @@ final class UsageStore: ObservableObject {
         }
     }
 
+    /// Automatically hides the menu bar item and history window while the screen is shared.
+    @Published var hideWhenScreenSharing: Bool {
+        didSet {
+            UserDefaults.standard.set(hideWhenScreenSharing, forKey: Keys.hideWhenScreenSharing)
+            screenSharingMonitor.setEnabled(hideWhenScreenSharing)
+        }
+    }
+
+    @Published private(set) var isHiddenForScreenSharing = false
+
     /// Refresh interval choices, in minutes.
     static let refreshOptions = [1, 5, 15, 60, 1440]
 
@@ -44,13 +54,19 @@ final class UsageStore: ObservableObject {
 
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
+    private let screenSharingMonitor = ScreenSharingMonitor()
 
-    private enum Keys {
+    enum Keys {
         static let refreshMinutes = "refreshMinutes"
         static let showDaysLeft = "showDaysLeftInMenuBar"
         static let showLeftSuffix = "showLeftSuffix"
         static let showPercentage = "showPercentageInMenuBar"
         static let customLimit = "customLimitDollars"
+        static let hideWhenScreenSharing = "hideWhenScreenSharing"
+    }
+
+    static func savedHideWhenScreenSharing(from defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: Keys.hideWhenScreenSharing) as? Bool ?? true
     }
 
     init() {
@@ -61,13 +77,22 @@ final class UsageStore: ObservableObject {
         showLeftSuffix = defaults.bool(forKey: Keys.showLeftSuffix)
         showPercentageInMenuBar = defaults.bool(forKey: Keys.showPercentage)
         customLimitDollars = (defaults.object(forKey: Keys.customLimit) as? Double).flatMap { $0 > 0 ? $0 : nil }
+        hideWhenScreenSharing = Self.savedHideWhenScreenSharing(from: defaults)
         refreshLaunchAtLoginState()
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                self?.refresh()
+                self?.screenSharingMonitor.pollNow()
+            }
         }
+
+        screenSharingMonitor.onChange = { [weak self] sharing in
+            self?.updateScreenSharingHidden(sharing)
+        }
+        screenSharingMonitor.setEnabled(hideWhenScreenSharing)
 
         DataSource.shared.onChange = { [weak self] in
             self?.snapshot = nil
@@ -79,6 +104,13 @@ final class UsageStore: ObservableObject {
         scheduleTimer()
         refresh()
         Updater.shared.start()
+    }
+
+    private func updateScreenSharingHidden(_ sharing: Bool) {
+        let hidden = hideWhenScreenSharing && sharing
+        guard hidden != isHiddenForScreenSharing else { return }
+        isHiddenForScreenSharing = hidden
+        HistoryWindowController.shared.setHiddenForScreenSharing(hidden)
     }
 
     // MARK: - Fetching

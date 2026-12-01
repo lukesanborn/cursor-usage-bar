@@ -5,7 +5,10 @@ struct CursorUsageBarApp: App {
     @StateObject private var store = UsageStore()
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(
+            get: { !store.isHiddenForScreenSharing },
+            set: { _ in }
+        )) {
             UsageMenuView(store: store)
         } label: {
             Text(store.menuBarTitle)
