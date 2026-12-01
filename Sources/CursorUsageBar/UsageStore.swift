@@ -37,7 +37,7 @@ final class UsageStore: ObservableObject {
     }
 
     /// Refresh interval choices, in minutes.
-    static let refreshOptions = [5, 15, 60, 1440]
+    static let refreshOptions = [1, 5, 15, 60, 1440]
 
     @Published private(set) var launchAtLogin: Bool = false
     @Published private(set) var launchAtLoginNote: String?
@@ -204,6 +204,7 @@ final class UsageStore: ObservableObject {
         switch minutes {
         case 1440: return "1 day"
         case 60: return "1 hour"
+        case 1: return "1 minute"
         default: return "\(minutes) minutes"
         }
     }
