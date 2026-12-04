@@ -135,7 +135,7 @@ struct UsageMenuView: View {
                     Text(UsageStore.money(avg)).monospacedDigit()
                 }
             }
-            if let projected = s.projectedDollars {
+            if let projected = store.projectedDollars {
                 GridRow {
                     rowLabel("Projected")
                     HStack(spacing: Theme.Space.s) {
@@ -235,6 +235,10 @@ struct UsageMenuView: View {
                 }
                 Toggle("Hide when screen sharing", isOn: $store.hideWhenScreenSharing)
                     .help("Automatically hides the menu bar item and history window while your screen is being shared or recorded.")
+            }
+            settingsGroup("Projection") {
+                Toggle("Exclude weekends and holidays", isOn: $store.projectBusinessDaysOnly)
+                hint("Projects spend over business days only. Holidays are Ontario statutory holidays.")
             }
             if store.planHasNoLimit {
                 settingsGroup("Spending limit") {
